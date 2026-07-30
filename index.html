@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>기후·에너지 시뮬레이션 랩 | Climate Simulation Lab</title>
+<meta name="description" content="3D 라이브러리로 만든 기후·에너지 정책 시뮬레이션 계산도구 모음">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-theme="dark">
+
+<!-- ================= 상단 바 ================= -->
+<header class="topbar">
+  <div class="topbar-left">
+    <button id="btnNav" title="모듈 목록 열기/닫기">☰</button>
+    <a class="brand" href="#/">
+      <span class="brand-mark">🌏</span>
+      <span class="brand-text">
+        <b>기후·에너지 시뮬레이션 랩</b>
+        <em>Climate &amp; Energy Simulation Lab</em>
+      </span>
+    </a>
+  </div>
+  <div class="topbar-actions">
+    <button class="tb-btn" id="btnGuide" title="초보자 가이드">📖 사용법</button>
+    <button class="tb-btn" id="btnTheme" title="밝은/어두운 화면 전환">🌗 화면</button>
+    <button class="tb-btn" id="btnPrint" title="현재 화면 인쇄/PDF 저장">🖨️ 보고서</button>
+  </div>
+</header>
+
+<div class="shell">
+  <!-- ================= 좌측 모듈 목록 ================= -->
+  <aside class="sidebar" id="sidebar">
+    <div class="side-search">
+      <input id="navSearch" type="search" placeholder="🔍 모듈 검색 (태양광, 침수…)">
+    </div>
+    <nav id="navList" class="nav-list"><!-- JS 생성 --></nav>
+    <div class="side-foot">
+      <div class="side-stat"><span id="statSims">0</span><small>시뮬레이터</small></div>
+      <div class="side-stat"><span id="statLibs">0</span><small>3D·시각화 라이브러리</small></div>
+    </div>
+  </aside>
+
+  <!-- ================= 본문 ================= -->
+  <main class="content" id="content">
+    <!-- 홈(허브) -->
+    <section class="view" id="viewHome">
+      <div class="hero">
+        <div class="hero-txt">
+          <span class="pill">기후에너지환경 정책 시뮬레이션 · 교육용</span>
+          <h1>정책을 <em>숫자</em>로,<br>숫자를 <em>3D</em>로.</h1>
+          <p>
+            온실가스 감축 경로부터 해수면 상승 침수, 태양광·풍력 발전량, 도시 열섬 저감까지 —
+            실제 공학 계산식을 넣은 시뮬레이터를 브라우저에서 바로 돌려봅니다.
+            슬라이더를 움직이면 3D 화면과 지표가 즉시 다시 계산됩니다.
+          </p>
+          <div class="hero-btns">
+            <button class="btn primary" id="btnStart">🚀 첫 시뮬레이터 열기</button>
+            <button class="btn ghost" id="btnGuide2">📖 처음이라면 여기부터</button>
+          </div>
+        </div>
+        <div class="hero-viz" id="heroViz"><canvas id="heroCanvas"></canvas></div>
+      </div>
+
+      <div class="cat-bar" id="catBar"><!-- JS 생성 --></div>
+      <div class="card-grid" id="cardGrid"><!-- JS 생성 --></div>
+
+      <section class="disclaimer">
+        <h4>⚠️ 읽어주세요 — 이 도구의 한계</h4>
+        <p>
+          모든 모듈은 <b>공개된 계산식과 대표값을 단순화</b>해 구현한 <b>교육·시연용</b> 도구입니다.
+          실제 정책 판단이나 사업 타당성 검토에는 사용할 수 없습니다.
+          기본값은 각 모듈의 <b>“계산식·가정·출처”</b> 패널에 근거를 적어두었고, 모두 직접 바꿀 수 있습니다.
+          최신 공식 통계는 <b>국가온실가스종합관리시스템(NGMS)</b>, <b>온실가스종합정보센터(GIR)</b>,
+          <b>기상청 기후정보포털</b>, <b>전력통계정보시스템(EPSIS)</b>에서 확인하세요.
+        </p>
+      </section>
+    </section>
+
+    <!-- 시뮬레이터 작업 화면 -->
+    <section class="view hidden" id="viewSim">
+      <div class="sim-head">
+        <button class="btn ghost sm" id="btnBack">← 목록</button>
+        <div class="sim-title">
+          <h2 id="simTitle">—</h2>
+          <p id="simSummary">—</p>
+        </div>
+        <div class="sim-head-actions">
+          <span class="lib-chips" id="simLibs"></span>
+          <button class="tb-btn" id="btnSnap" title="3D 화면을 PNG로 저장">📷 화면저장</button>
+          <button class="tb-btn" id="btnCsv" title="계산 결과를 CSV로 저장">⬇️ CSV</button>
+        </div>
+      </div>
+
+      <div class="sim-body">
+        <div class="sim-main">
+          <div class="stage-wrap">
+            <div class="sim-stage" id="simStage"></div>
+            <div class="stage-tools">
+              <button class="st-btn" id="btnReset" title="카메라 원위치">⟲</button>
+              <button class="st-btn" id="btnFull" title="크게 보기">⛶</button>
+            </div>
+            <div class="stage-status" id="simStatus"></div>
+            <div class="stage-loading hidden" id="simLoading">
+              <div class="spinner"></div>
+              <p id="simLoadingText">라이브러리를 불러오는 중…</p>
+            </div>
+          </div>
+          <div class="sim-kpis" id="simKpis"></div>
+          <div class="sim-aux" id="simAux"></div>
+        </div>
+        <aside class="sim-side">
+          <div class="side-tabs">
+            <button class="side-tab active" data-tab="controls">🎛️ 조작</button>
+            <button class="side-tab" data-tab="info">🧮 계산식</button>
+          </div>
+          <div class="side-pane" id="simControls"></div>
+          <div class="side-pane hidden" id="simInfo"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= 가이드 모달 ================= -->
+<div class="modal hidden" id="guideModal">
+  <div class="modal-box">
+    <button class="modal-x" id="guideClose">✕</button>
+    <h2>📖 처음 오셨나요? 3분 사용법</h2>
+    <ol class="guide-list">
+      <li><b>왼쪽 목록</b>에서 시뮬레이터를 하나 고릅니다. 분야별(감축·에너지·적응·흡수원)로 묶여 있어요.</li>
+      <li>화면 <b>가운데는 3D 결과</b>, <b>오른쪽은 조작 패널</b>입니다. 마우스로 3D를 <b>드래그(회전)</b>,
+        <b>휠(확대/축소)</b>, <b>우클릭 드래그(이동)</b> 할 수 있습니다.</li>
+      <li>오른쪽 슬라이더를 움직이면 <b>즉시 다시 계산</b>됩니다. 상단의 큰 숫자(KPI)가 어떻게 변하는지 보세요.</li>
+      <li>오른쪽 <b>🧮 계산식</b> 탭에 “무슨 공식을 썼는지, 어떤 값을 가정했는지, 출처가 어디인지”가 적혀 있습니다.
+        시뮬레이션을 <b>믿기 전에 꼭 확인</b>하는 습관을 들이면 좋습니다.</li>
+      <li>결과가 마음에 들면 <b>📷 화면저장</b>(PNG) 또는 <b>⬇️ CSV</b>로 내려받고,
+        <b>🖨️ 보고서</b>로 인쇄/PDF 저장하세요.</li>
+    </ol>
+    <div class="guide-tip">
+      💡 <b>인터넷 연결이 필요합니다.</b> 3D 라이브러리를 CDN에서 내려받아 쓰기 때문입니다.
+      무거운 모듈(3D 지구·건물)은 처음 열 때 몇 초 걸릴 수 있어요.
+    </div>
+    <div class="guide-tip">
+      🧑‍💻 <b>코드를 배우고 싶다면</b>: <code>js/sims/</code> 폴더의 파일 하나가 시뮬레이터 하나입니다.
+      한국어 주석을 달아두었으니 <code>solar-pv.js</code>처럼 짧은 것부터 열어보세요.
+    </div>
+  </div>
+</div>
+
+<!-- ================= 스크립트 ================= -->
+<!-- 1) 코어: 라이브러리 지연로더 · 3D 래퍼 · UI 위젯 · 라우터 -->
+<script src="js/core.js"></script>
+<!-- 2) 공용 데이터: 국내 기후·에너지 통계 및 배출계수 -->
+<script src="js/data.js"></script>
+<!-- 3) 시뮬레이터 모듈 (파일 1개 = 시뮬레이터 1개) -->
+<script src="js/sims/pathway-2050.js"></script>
+<script src="js/sims/power-mix.js"></script>
+<script src="js/sims/solar-pv.js"></script>
+<script src="js/sims/wind-farm.js"></script>
+<script src="js/sims/sea-level.js"></script>
+<script src="js/sims/urban-heat.js"></script>
+<script src="js/sims/air-plume.js"></script>
+<script src="js/sims/building-energy.js"></script>
+<script src="js/sims/ev-fleet.js"></script>
+<script src="js/sims/forest-sink.js"></script>
+<script src="js/sims/climate-globe.js"></script>
+<script src="js/sims/carbon-market.js"></script>
+<script src="js/sims/flood-runoff.js"></script>
+<script src="js/sims/my-footprint.js"></script>
+<!-- 4) 부팅 -->
+<script>ClimateSim.boot();</script>
+</body>
+</html>

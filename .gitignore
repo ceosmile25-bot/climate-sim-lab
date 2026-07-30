@@ -1,0 +1,10 @@
+# Dependencies / OS
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
