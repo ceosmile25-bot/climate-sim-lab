@@ -1,6 +1,6 @@
 /* =====================================================================
    건물 에너지·그린리모델링 시뮬레이터 — 도일법(Degree-Day Method)
-   사용 라이브러리: Babylon.js 6, Chart.js 4
+   사용 라이브러리: Babylon.js 9(9.18.2 고정), Chart.js 4
    핵심 계산식: UA = ΣU·A,  H_v = 0.34·ACH·V·(1−η_HRV)  [W/K]
                Q_h = (UA+H_v)·HDD·24/1000 − η_util·(Q_int+Q_sol)  [kWh/년]
                단위면적 1차에너지 = Σ(최종에너지×환산계수) ÷ 연면적
@@ -14,7 +14,7 @@
     icon: '🏢',
     category: 'energy',
     tags: ['건물', '단열', '그린리모델링', '열관류율', '도일법', 'retrofit', 'U-value', 'degree-day'],
-    libs: ['Babylon.js 6', 'Chart.js 4'],
+    libs: ['Babylon.js 9', 'Chart.js 4'],
     needs: ['babylon', 'chart'],
     summary: '단열·창호·설비를 바꿔 건물 에너지와 투자 회수기간을 계산합니다.',
 
@@ -49,9 +49,46 @@
       const cityNames = D.cities.list.map(c => c.name)
         .filter(n => D.cities.degreeDays[n] && typeof D.cities.degreeDays[n].hdd === 'number');
 
+      /* ─── 0-1. 색 안전장치 ───
+         U.mix()/U.scale() 는 '#rrggbb' 만 파싱하고 BABYLON.Color3.FromHexString() 은 7자리 hex 만 받는다.
+         t 가 NaN 이면 scale 내부에서 colors[NaN] → undefined 가 되므로 여기서 반드시 정규화한다. */
+      const HEX6 = /^#[0-9a-fA-F]{6}$/, HEX3 = /^#[0-9a-fA-F]{3}$/;
+      function hex6(c, fb) {
+        if (typeof c === 'string') {
+          const s = c.trim();
+          if (HEX6.test(s)) return s.toLowerCase();
+          if (HEX3.test(s)) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+        }
+        return fb || '#9aa7bd';                       /* 최후 폴백: 외벽 기본색 */
+      }
+      /* 0~1 값 → 열 스케일 색(Babylon Color3). 숫자가 아니면 0(파랑)으로 본다 */
+      function heatCol(t, fb) {
+        const v = Number(t);
+        return BABYLON.Color3.FromHexString(hex6(heatScale(isFinite(v) ? U.clamp(v, 0, 1) : 0), fb));
+      }
+
+      /* ─── 0-2. 데이터 안전장치 ───
+         degreeDays 에는 한글 도시명 8개(서울/부산/인천/대구/대전/광주/강릉/제주)만 있다.
+         도시 목록이 바뀌어도 undefined.hdd 로 터지지 않게 폴백을 둔다. */
+      const DD_FB = (function () {
+        const d = D.cities.degreeDays['서울'];
+        return (d && typeof d.hdd === 'number') ? d : { hdd: 2500, cdd: 350 };
+      })();
+      function ddOf(city) {
+        const d = D.cities.degreeDays[city];
+        return (d && typeof d.hdd === 'number' && typeof d.cdd === 'number') ? d : DD_FB;
+      }
+      /* 등급 — eui 가 NaN·Infinity 라도 find() 가 undefined 를 돌려주지 않게 감싼다 */
+      function gradeOf(eui) {
+        const v = isFinite(eui) ? eui : Infinity;
+        const g = GRADES.find(x => v < x[0]);
+        return g ? g[1] : GRADES[GRADES.length - 1][1];
+      }
+
       /* ─── 1. 조작 파라미터 ─── */
       const P = {
-        type: 'office', city: '서울', area: 5000, floors: 5, aspect: 1.4, wwr: 40,
+        type: 'office', city: cityNames.indexOf('서울') >= 0 ? '서울' : (cityNames[0] || '서울'),
+        area: 5000, floors: 5, aspect: 1.4, wwr: 40,
         uWall: B.uTarget.wall, uWin: B.uTarget.window, uRoof: B.uTarget.roof,
         uFloor: B.uTarget.floor, ach: B.infiltration.normal, hrv: false,
         heat: 'hp', pv: 30, showBefore: false
@@ -70,7 +107,7 @@
 
       /* 2-2. 성능조합(cfg) 하나에 대한 연간 에너지·비용·배출 */
       function evalCase(p, g, cfg) {
-        const dd = D.cities.degreeDays[p.city], use = USE[p.type] || USE.office;
+        const dd = ddOf(p.city), use = USE[p.type] || USE.office;
         /* ① 관류 열손실계수 — 바닥은 지반접촉 보정 0.5 */
         const UA = cfg.uWall * g.wallOpaque + cfg.uWin * g.win
                  + cfg.uRoof * g.roof + cfg.uFloor * g.floor * 0.5;
@@ -111,7 +148,7 @@
         return { cfg: cfg, UA: UA, Hv: Hv, hSpec: (UA + Hv) / p.area, qHg: qHg, qH: qH,
                  eCool: eCool, qDhw: qDhw, eLight: eLight, elecNet: elecNet, gasM3: gasM3,
                  dhKwh: dhKwh, pvKw: pvKw, pvGen: pvGen, pe: pe, primary: primary, eui: eui,
-                 grade: GRADES.find(x => eui < x[0])[1], co2: co2, cost: cost };
+                 grade: gradeOf(eui), co2: co2, cost: cost };
       }
 
       /* 2-3. 전체 계산 — 투자비·회수기간·NPV 포함 */
@@ -161,7 +198,7 @@
       /* 재질은 한 번만 만들고 색만 갱신한다 (지오메트리 재생성 최소화) */
       function mat(name, hex, alpha) {
         const m = new BABYLON.StandardMaterial(name, scene);
-        m.diffuseColor = BABYLON.Color3.FromHexString(hex);
+        m.diffuseColor = BABYLON.Color3.FromHexString(hex6(hex));
         m.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05);
         if (alpha !== undefined) m.alpha = alpha;
         return m;
@@ -169,31 +206,39 @@
       const wallMat = mat('외벽', '#9aa7bd'), glassMat = mat('창유리', '#7fd4ff', 0.86),
             roofMat = mat('지붕', '#4b5566'), pvMat = mat('태양광패널', '#12244a'),
             arrowMat = mat('열손실', '#f87171', 0.7), groundMat = mat('지면', '#0c1424');
-      pvMat.emissiveColor = BABYLON.Color3.FromHexString('#0d2b5e');
+      pvMat.emissiveColor = BABYLON.Color3.FromHexString(hex6('#0d2b5e'));
       /* 창틀 무늬 — 외부 이미지 없이 DynamicTexture 로 그린다 */
       const glassTex = new BABYLON.DynamicTexture('창틀무늬', { width: 128, height: 128 }, scene, false);
       const gc = glassTex.getContext();
       gc.fillStyle = '#ffffff'; gc.fillRect(0, 0, 128, 128); gc.fillStyle = '#31405c';
       for (let i = 0; i < 128; i += 32) gc.fillRect(i, 0, 6, 128);
       gc.fillRect(0, 0, 128, 7); gc.fillRect(0, 121, 128, 7);
+      /* DynamicTexture 는 기본이 CLAMP 라 uScale 이 먹지 않는다 → 반복(WRAP)으로 바꾼다 */
+      glassTex.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
+      glassTex.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
       glassTex.update(); glassMat.diffuseTexture = glassTex;
 
       const parts = { slabs: [], bands: [], panels: [], arrows: [], roof: null, ground: null };
       let arrowTravel = 6, arrowBase = 1, arrowSpeed = 0.3, firstBuild = true;
+      /* 해제 여부 — raf 로 미뤄둔 갱신이 이미 정리된 씬/차트를 건드리지 못하게 막는 문지기 */
+      let alive = true;
       /* 화살표가 향하는 4개 벽면: 바깥 방향(dx,dz)과 원뿔 회전 */
       const FACES = [{ dx: 0, dz: 1, rx: Math.PI / 2, rz: 0 }, { dx: 0, dz: -1, rx: -Math.PI / 2, rz: 0 },
                      { dx: 1, dz: 0, rx: 0, rz: -Math.PI / 2 }, { dx: -1, dz: 0, rx: 0, rz: Math.PI / 2 }];
 
       function clearParts() {
         ['slabs', 'bands', 'panels', 'arrows'].forEach(k => {
-          parts[k].forEach(m => m.dispose()); parts[k] = [];
+          parts[k].forEach(m => { if (m && !m.isDisposed()) m.dispose(); }); parts[k] = [];
         });
-        ['roof', 'ground'].forEach(k => { if (parts[k]) { parts[k].dispose(); parts[k] = null; } });
+        ['roof', 'ground'].forEach(k => {
+          if (parts[k]) { if (!parts[k].isDisposed()) parts[k].dispose(); parts[k] = null; }
+        });
       }
       const box = (name, w, h, d) => BABYLON.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
 
       /* 형상(연면적·층수·종횡비)이 바뀔 때만 다시 만든다 */
       function build3D(g) {
+        if (!alive || !g) return;
         clearParts();
         const a = g.a, b = g.b, gs = Math.max(a, b) * 2.6 + 40;
         parts.ground = BABYLON.MeshBuilder.CreateGround('지면', { width: gs, height: gs }, scene);
@@ -245,10 +290,12 @@
 
       /* 화살표 애니메이션 — Babylon 자체 렌더루프 안에서 처리 */
       const animObs = scene.onBeforeRenderObservable.add(() => {
+        if (!alive) return;
         const dt = Math.min(engine.getDeltaTime() / 1000, 0.06);
         for (let i = 0; i < parts.arrows.length; i++) {
-          const ar = parts.arrows[i]; if (!ar.isVisible) continue;
-          const m = ar.metadata;
+          const ar = parts.arrows[i];
+          if (!ar || ar.isDisposed() || !ar.isVisible) continue;
+          const m = ar.metadata; if (!m) continue;
           m.t += dt * arrowSpeed; if (m.t > 1) m.t -= 1;
           const d = m.t * arrowTravel;
           ar.position.set(m.x + m.dx * d, m.y, m.z + m.dz * d);
@@ -261,6 +308,7 @@
       const ro = window.ResizeObserver ? new ResizeObserver(onResize) : null;
       if (ro) ro.observe(ctx.stage);
       ctx.onDispose(() => {
+        alive = false;
         window.removeEventListener('resize', onResize);
         if (ro) ro.disconnect();
         scene.onBeforeRenderObservable.remove(animObs);
@@ -323,8 +371,10 @@
       /* ─── 5. 갱신 — KPI·3D·차트를 동시에 반영 ─── */
       let last = null;
       function render(r) {
+        if (!alive || !r || !r.after || !r.before) return;
         last = r;
-        const s = P.showBefore ? r.before : r.after;
+        const s = (P.showBefore ? r.before : r.after) || r.after;
+        const cfg = s.cfg || P;                    /* 성능조합 폴백 — 색 계산이 undefined 를 만지지 않게 */
         /* 5-1. KPI */
         const tone = s.eui < 120 ? 'ok' : (s.eui < 190 ? 'mid' : 'bad');
         kEui.set(U.fmt(s.eui, 0), { unit: 'kWh/m²·년', tone: tone,
@@ -342,16 +392,14 @@
             tone: r.payback < 10 ? 'ok' : (r.payback < 20 ? 'mid' : 'bad'),
             sub: '투자비 ' + U.won(r.invest) + ' · NPV ' + U.won(r.npv) });
         /* 5-2. 3D — 벽·창 색(U값), 창 띠 높이(WWR), 열손실 화살표, 태양광 패널 */
-        wallMat.diffuseColor = BABYLON.Color3.FromHexString(
-          heatScale(U.clamp(U.invLerp(0.10, 1.30, s.cfg.uWall), 0, 1)));
+        wallMat.diffuseColor = heatCol(U.invLerp(0.10, 1.30, cfg.uWall));
         wallMat.emissiveColor = wallMat.diffuseColor.scale(0.22);
-        glassMat.diffuseColor = BABYLON.Color3.FromHexString(
-          heatScale(U.clamp(U.invLerp(0.80, 3.40, s.cfg.uWin), 0, 1)));
+        glassMat.diffuseColor = heatCol(U.invLerp(0.80, 3.40, cfg.uWin));
         glassMat.emissiveColor = glassMat.diffuseColor.scale(0.3);
         const bh = Math.max(0.15, H_FL * (P.wwr / 100));   /* 창 띠 높이 = 층고×WWR */
         parts.bands.forEach(w => { w.scaling.y = bh; });
         const ti = U.clamp(U.invLerp(0.35, 3.2, s.hSpec), 0, 1);   /* 단위면적 열손실계수 */
-        arrowMat.diffuseColor = BABYLON.Color3.FromHexString(heatScale(U.clamp(ti + 0.25, 0, 1)));
+        arrowMat.diffuseColor = heatCol(ti + 0.25);
         arrowMat.emissiveColor = arrowMat.diffuseColor.scale(0.8);
         arrowSpeed = U.lerp(0.18, 0.75, ti);
         const nVis = Math.round(U.lerp(2, parts.arrows.length, ti));
@@ -361,19 +409,24 @@
         /* 5-3. 차트 — 용도별 단위면적 1차에너지 / 누적 현금흐름 */
         const pm = c => [c.pe.heat / P.area, c.pe.cool / P.area, c.pe.dhw / P.area, c.pe.light / P.area];
         const bm = pm(r.before), am = pm(r.after);
-        barChart.data.datasets.forEach((ds, i) => { ds.data = [bm[i], am[i]]; });
-        barChart.update('none');
-        cashChart.data.datasets[0].data = r.cashSimple;
-        cashChart.data.datasets[1].data = r.cashNpv;
-        cashChart.data.datasets[2].data = r.cashSimple.map(() => 0);
-        cashChart.update('none');
+        /* destroy() 된 Chart 인스턴스는 ctx 가 null 이므로 그때는 건드리지 않는다 */
+        if (barChart && barChart.ctx) {
+          barChart.data.datasets.forEach((ds, i) => { ds.data = [bm[i], am[i]]; });
+          barChart.update('none');
+        }
+        if (cashChart && cashChart.ctx) {
+          cashChart.data.datasets[0].data = r.cashSimple;
+          cashChart.data.datasets[1].data = r.cashNpv;
+          cashChart.data.datasets[2].data = r.cashSimple.map(() => 0);
+          cashChart.update('none');
+        }
         /* 5-4. 상태줄 */
         ctx.setStatus('단위면적 1차에너지 ' + U.fmt(s.eui, 0) + ' kWh/m²·년 · ' + s.grade +
           ' · 열손실계수 ' + U.fmt(s.hSpec, 2) + ' W/m²K · 태양광 ' + U.fmt(s.pvKw, 0) + ' kW' +
           (P.showBefore ? ' · [개선 전 상태]' : ''));
       }
-      const refresh = U.raf(() => render(compute(P)));
-      const rebuild = U.raf(() => { build3D(geometry(P)); render(compute(P)); });
+      const refresh = U.raf(() => { if (alive) render(compute(P)); });
+      const rebuild = U.raf(() => { if (!alive) return; build3D(geometry(P)); render(compute(P)); });
 
       /* ─── 6. 조작 패널 ─── */
       const g1 = ctx.ui.group(ctx.controls, '🏢 건물 개요');
@@ -383,7 +436,7 @@
         onChange: v => { P.type = v; refresh(); } });
       ctx.ui.select(g1, { label: '지역(도시)', value: P.city,
         options: cityNames.map(n => ({ v: n,
-          t: n + ' · HDD ' + D.cities.degreeDays[n].hdd + ' / CDD ' + D.cities.degreeDays[n].cdd })),
+          t: n + ' · HDD ' + ddOf(n).hdd + ' / CDD ' + ddOf(n).cdd })),
         help: 'HDD(난방도일)·CDD(냉방도일)가 클수록 냉난방 에너지가 많이 듭니다.',
         onChange: v => { P.city = v; refresh(); } });
       ctx.ui.slider(g1, { label: '연면적', min: 200, max: 50000, step: 100, value: P.area, unit: 'm²',
@@ -407,9 +460,13 @@
         passive: { w: 0.10, i: 0.80, r: 0.08, f: 0.12, a: B.infiltration.passive, h: true }
       };
       function applyPreset(k) {
-        const s = PRESET[k];
-        uSl.uWall.set(s.w, true); uSl.uWin.set(s.i, true); uSl.uRoof.set(s.r, true);
-        uSl.ach.set(s.a, true); tHrv.set(s.h, true);
+        const s = PRESET[k] || PRESET.current;
+        /* 프리셋 위젯이 U값 슬라이더보다 먼저 만들어지므로 준비 여부를 확인한다 */
+        if (uSl.uWall) {
+          uSl.uWall.set(s.w, true); uSl.uWin.set(s.i, true);
+          uSl.uRoof.set(s.r, true); uSl.ach.set(s.a, true);
+        }
+        if (tHrv) tHrv.set(s.h, true);
         P.uWall = s.w; P.uWin = s.i; P.uRoof = s.r; P.uFloor = s.f; P.ach = s.a; P.hrv = s.h;
         refresh();
       }
@@ -507,7 +564,7 @@
 
       /* ─── 8. CSV 내보내기 ─── */
       ctx.registerExport(() => {
-        const r = last || compute(P), dd = D.cities.degreeDays[P.city];
+        const r = last || compute(P), dd = ddOf(P.city);
         const rows = [['건물 에너지·그린리모델링 시뮬레이터 결과'], [],
           ['[입력]', '용도', (B.types.find(t => t.id === P.type) || {}).name || P.type,
            '도시', P.city, 'HDD', dd.hdd, 'CDD', dd.cdd],

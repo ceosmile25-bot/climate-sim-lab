@@ -90,14 +90,29 @@ climate-sim-lab/
 ├── js/
 │   ├── core.js                 ← 코어: 라이브러리 지연로더 · 3D 래퍼 · UI 위젯 · 라우터
 │   ├── data.js                 ← 국내 기후·에너지 데이터와 배출계수 (근거 주석 포함)
+│   ├── supabase-client.js      ← (선택) 로그인·결과 저장 클라이언트
+│   ├── auth-ui.js              ← (선택) 로그인 모달 배선
 │   └── sims/                   ← 시뮬레이터 14개. 파일 1개 = 시뮬레이터 1개
 │       ├── pathway-2050.js
 │       ├── power-mix.js
 │       ├── solar-pv.js
 │       └── ... (총 14개)
 ├── docs/MODULE-CONTRACT.md     ← 새 시뮬레이터를 추가할 때 지켜야 할 규약
+├── vercel.json                 ← 정적 배포 설정 (빌드 불필요)
+├── DEPLOY.md                   ← Vercel 배포 방법
 └── README.md
 ```
+
+### 로그인은 선택 사항입니다
+
+상단의 `🔑 로그인/가입` 버튼은 **없어도 되는 기능**입니다. 로그인하지 않아도 시뮬레이터 14종은
+모두 그대로 동작합니다. 로그인하면 계산 결과를 계정에 저장할 수 있습니다(Supabase 사용).
+
+> 사내망 등에서 Supabase CDN이 차단되면 버튼을 눌렀을 때 안내 문구만 표시되고,
+> 시뮬레이터 동작에는 영향이 없습니다.
+>
+> ⚠️ `js/supabase-client.js` 의 `saveSimulation`/`fetchSimulations` 는 Supabase에
+> `sim_records` 테이블과 RLS(행 수준 보안) 정책이 설정되어 있어야 동작합니다.
 
 ---
 

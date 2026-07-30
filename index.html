@@ -22,7 +22,7 @@
     </a>
   </div>
   <div class="topbar-actions">
-    <span id="userDisplay" style="font-size: 0.85rem; color: var(--color-accent); margin-right: 4px;"></span>
+    <span id="userDisplay" style="font-size:.85rem; color:var(--brand); margin-right:4px; font-weight:700;"></span>
     <button class="tb-btn" id="btnAuth" title="로그인 및 회원가입">🔑 로그인/가입</button>
     <button class="tb-btn" id="btnGuide" title="초보자 가이드">📖 사용법</button>
     <button class="tb-btn" id="btnTheme" title="밝은/어두운 화면 전환">🌗 화면</button>
@@ -150,6 +150,36 @@
   </div>
 </div>
 
+<!-- ================= 로그인 모달 ================= -->
+<div class="modal hidden" id="authModal">
+  <div class="modal-box" style="max-width:430px">
+    <button class="modal-x" id="authClose">✕</button>
+    <h2>🔑 로그인 / 회원가입</h2>
+    <p style="font-size:12.8px;color:var(--text-dim);margin-bottom:16px">
+      로그인은 <b>선택 사항</b>입니다. 로그인하지 않아도 14개 시뮬레이터는 모두 그대로 쓸 수 있습니다.
+      로그인하면 계산 결과를 계정에 저장할 수 있습니다.
+    </p>
+
+    <div class="ui-seg" id="authTabs" style="margin-bottom:14px">
+      <button type="button" class="on" data-mode="in">로그인</button>
+      <button type="button" data-mode="up">회원가입</button>
+    </div>
+
+    <div class="ui-row">
+      <div class="ui-head"><span class="ui-label">이메일</span></div>
+      <input class="ui-text" id="authEmail" type="email" autocomplete="email" placeholder="you@example.com">
+    </div>
+    <div class="ui-row">
+      <div class="ui-head"><span class="ui-label">비밀번호</span></div>
+      <input class="ui-text" id="authPw" type="password" autocomplete="current-password" placeholder="6자 이상">
+      <div class="ui-help" id="authPwHelp">가입한 비밀번호를 입력하세요.</div>
+    </div>
+
+    <div class="ui-note hidden" id="authMsg"></div>
+    <button class="ui-btn accent" id="authSubmit" type="button">로그인</button>
+  </div>
+</div>
+
 <!-- ================= 스크립트 ================= -->
 <!-- 1) 코어: 라이브러리 지연로더 · 3D 래퍼 · UI 위젯 · 라우터 -->
 <script src="js/core.js"></script>
@@ -172,5 +202,14 @@
 <script src="js/sims/my-footprint.js"></script>
 <!-- 4) 부팅 -->
 <script>ClimateSim.boot();</script>
+
+<!-- ================================================================
+     5) (선택) Supabase 로그인 — 실패해도 시뮬레이터는 정상 동작합니다.
+        ⚠️ 순서 주의: core.js 가 window.ClimateSim 을 새 객체로 덮어쓰므로
+           supabase-client.js 는 반드시 core.js 보다 뒤에 와야 합니다.
+================================================================= -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.7/dist/umd/supabase.js"></script>
+<script src="js/supabase-client.js"></script>
+<script src="js/auth-ui.js"></script>
 </body>
 </html>

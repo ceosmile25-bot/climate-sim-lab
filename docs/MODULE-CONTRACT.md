@@ -144,7 +144,7 @@ ctx.ui.sources(ctx.info, [
 | `echartsgl` | ECharts-GL | — | `needs:['echarts','echartsgl']` 로 함께 |
 | `plotly` | Plotly.js | `Plotly` | 3D surface/mesh 강력 |
 | `deck` | deck.gl 8 | `deck` | `new deck.Deck({...})` |
-| `babylon` | Babylon.js 6 | `BABYLON` | 8MB — 로딩 느림 주의 |
+| `babylon` | Babylon.js 9 | `BABYLON` | 8MB — 로딩 느림 주의. core.js 에서 9.18.2 로 버전 고정됨 |
 | `p5` | p5.js | `p5` | **인스턴스 모드 필수** (`new p5(sketch, container)`) |
 | `zdog` | Zdog | `Zdog` | 의사(pseudo) 3D |
 | `globe` | Globe.gl | `Globe` | three 내장. 국가 폴리곤은 fetch 필요하므로 **점/막대만 사용** |

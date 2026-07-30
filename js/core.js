@@ -31,7 +31,9 @@
     echartsgl:{ label:'ECharts-GL(3D)', global:null,         js:['https://cdn.jsdelivr.net/npm/echarts-gl@2.0.9/dist/echarts-gl.min.js'], deps:['echarts'] },
     plotly:   { label:'Plotly.js 3D',   global:'Plotly',     js:['https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.29.1/plotly.min.js'] },
     deck:     { label:'deck.gl 8',      global:'deck',       js:['https://cdn.jsdelivr.net/npm/deck.gl@8.9.35/dist.min.js'] },
-    babylon:  { label:'Babylon.js 6',   global:'BABYLON',    js:['https://cdn.babylonjs.com/babylon.js'] },
+    /* ⚠️ cdn.babylonjs.com/babylon.js 는 "항상 최신"을 주므로 버전이 예고 없이 바뀝니다.
+       동작을 검증한 9.18.2 로 고정했습니다. 올릴 때는 building-energy 모듈을 다시 확인하세요. */
+    babylon:  { label:'Babylon.js 9',   global:'BABYLON',    js:['https://cdn.jsdelivr.net/npm/babylonjs@9.18.2/babylon.js'] },
     p5:       { label:'p5.js WEBGL',    global:'p5',         js:['https://cdn.jsdelivr.net/npm/p5@1.9.0/lib/p5.min.js'] },
     zdog:     { label:'Zdog',           global:'Zdog',       js:['https://cdn.jsdelivr.net/npm/zdog@1.1.3/dist/zdog.dist.min.js'] },
     globe:    { label:'Globe.gl',       global:'Globe',      js:['https://cdn.jsdelivr.net/npm/globe.gl@2.32.0/dist/globe.gl.min.js'] },
@@ -171,11 +173,19 @@
       let t; return function () { const args = arguments, self = this;
         clearTimeout(t); t = setTimeout(function(){ fn.apply(self, args); }, ms || 120); };
     },
-    /* 애니메이션 프레임 단위로 묶어 실행 (슬라이더 연속 입력 최적화) */
+    /* 애니메이션 프레임 단위로 묶어 실행 (슬라이더 연속 입력 최적화)
+       ⚠️ 브라우저는 숨겨진 탭에서 requestAnimationFrame 을 멈춘다.
+          그대로 두면 백그라운드 탭에서 열었을 때 최초 계산이 실행되지 않아
+          KPI 가 '—' 인 채로 남는다. 숨겨진 상태에서는 setTimeout 으로 대체한다. */
     raf: function (fn) {
-      let q = false; return function () { const args = arguments, self = this;
+      let q = false;
+      return function () {
+        const args = arguments, self = this;
         if (q) return; q = true;
-        requestAnimationFrame(function(){ q = false; fn.apply(self, args); }); };
+        const run = function () { q = false; fn.apply(self, args); };
+        if (typeof document !== 'undefined' && document.hidden) setTimeout(run, 0);
+        else requestAnimationFrame(run);
+      };
     }
   };
 
